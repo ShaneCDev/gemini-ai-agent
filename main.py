@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from prompts import system_prompt
+from functions.call_function import available_functions
 
 
 def main():
@@ -20,8 +21,8 @@ def main():
 
     response = client.models.generate_content(
         model="gemini-2.5-flash", contents=messages,
-        config=types.GenerateContentConfig(system_instruction=system_prompt, temperature=0),
-        
+        config=types.GenerateContentConfig(system_instruction=system_prompt, temperature=0,
+                                           tools=[available_functions]),
     )
     if response.usage_metadata is not None:
         prompt_tokens = response.usage_metadata.prompt_token_count
@@ -30,7 +31,11 @@ def main():
             print(f'User prompt: {args.user_prompt}')
             print(f'Prompt tokens: {prompt_tokens}')
             print(f'Response tokens: {response_tokens}')
-        print(f'{response.text}')
+        if response.function_calls:
+            for func_call in response.function_calls:
+                print(f'Calling function: {func_call.name}({func_call.args})')
+        else:
+            print(f'{response.text}')
     else:
         raise RuntimeError('API request failed please try again later.')
 
