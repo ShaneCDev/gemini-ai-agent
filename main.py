@@ -1,4 +1,5 @@
 import os
+import sys
 import argparse
 from dotenv import load_dotenv
 from google import genai
@@ -18,36 +19,48 @@ def main():
     args = parser.parse_args()
 
     messages = [types.Content(role="user", parts=[types.Part(text=args.user_prompt)])]
-    function_responses = []
+    iterations = 0
 
-    response = client.models.generate_content(
-        model="gemini-2.5-flash", contents=messages,
-        config=types.GenerateContentConfig(system_instruction=system_prompt, temperature=0,
-                                           tools=[available_functions]),
-    )
-    if response.usage_metadata is not None:
-        prompt_tokens = response.usage_metadata.prompt_token_count
-        response_tokens = response.usage_metadata.candidates_token_count
-        if args.verbose:
-            print(f'User prompt: {args.user_prompt}')
-            print(f'Prompt tokens: {prompt_tokens}')
-            print(f'Response tokens: {response_tokens}')
-        if response.function_calls:
-            for func_call in response.function_calls:
-                result = call_function(func_call, args.verbose)
-                if not result.parts:
-                    raise RuntimeError("Something unexpected went wrong at runtime")
-                if result.parts[0].function_response is None:
-                    raise RuntimeError("Something unexpected went wrong at runtime")
-                if result.parts[0].function_response.response is None:
-                    raise RuntimeError("Something unexpected went wrong at runtime")
-                function_responses.append(result.parts[0])
-                if args.verbose:
-                    print(f"-> {result.parts[0].function_response.response}")
+    for _ in range(20):
+        function_responses = []
+        iterations += 1
+        if iterations == 20:
+            sys.exit(1)
+        response = client.models.generate_content(
+            model="gemini-2.5-flash", contents=messages,
+            config=types.GenerateContentConfig(system_instruction=system_prompt, temperature=0,
+                                            tools=[available_functions]),
+        )
+        if response.usage_metadata is not None:
+            prompt_tokens = response.usage_metadata.prompt_token_count
+            response_tokens = response.usage_metadata.candidates_token_count
+            if response.candidates:
+                for item in response.candidates:
+                    messages.append(item.content)
+            if args.verbose:
+                print(f'User prompt: {args.user_prompt}')
+                print(f'Prompt tokens: {prompt_tokens}')
+                print(f'Response tokens: {response_tokens}')
+            if not response.function_calls:
+                print(f'{response.text}')
+                break
+            if response.function_calls:
+                for func_call in response.function_calls:
+                    result = call_function(func_call, args.verbose)
+                    if not result.parts:
+                        raise RuntimeError("Something unexpected went wrong at runtime")
+                    if result.parts[0].function_response is None:
+                        raise RuntimeError("Something unexpected went wrong at runtime")
+                    if result.parts[0].function_response.response is None:
+                        raise RuntimeError("Something unexpected went wrong at runtime")
+                    function_responses.append(result.parts[0])
+                    if args.verbose:
+                        print(f"-> {result.parts[0].function_response.response}")
+                messages.append(types.Content(role="user", parts=function_responses))
+            else:
+                print(f'{response.text}')
         else:
-            print(f'{response.text}')
-    else:
-        raise RuntimeError('API request failed please try again later.')
+            raise RuntimeError('API request failed please try again later.')
 
 if __name__ == "__main__":
     main()
