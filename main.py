@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from prompts import system_prompt
-from functions.call_function import available_functions
+from functions.call_function import available_functions, call_function
 
 
 def main():
@@ -18,6 +18,7 @@ def main():
     args = parser.parse_args()
 
     messages = [types.Content(role="user", parts=[types.Part(text=args.user_prompt)])]
+    function_responses = []
 
     response = client.models.generate_content(
         model="gemini-2.5-flash", contents=messages,
@@ -33,7 +34,16 @@ def main():
             print(f'Response tokens: {response_tokens}')
         if response.function_calls:
             for func_call in response.function_calls:
-                print(f'Calling function: {func_call.name}({func_call.args})')
+                result = call_function(func_call, args.verbose)
+                if not result.parts:
+                    raise RuntimeError("Something unexpected went wrong at runtime")
+                if result.parts[0].function_response is None:
+                    raise RuntimeError("Something unexpected went wrong at runtime")
+                if result.parts[0].function_response.response is None:
+                    raise RuntimeError("Something unexpected went wrong at runtime")
+                function_responses.append(result.parts[0])
+                if args.verbose:
+                    print(f"-> {result.parts[0].function_response.response}")
         else:
             print(f'{response.text}')
     else:
