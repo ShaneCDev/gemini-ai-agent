@@ -1,6 +1,6 @@
 import os
 import subprocess
-
+from google.genai import types
 
 def run_python_file(working_directory, file_path, args=None):
     try:
@@ -40,4 +40,26 @@ def run_python_file(working_directory, file_path, args=None):
         return "\n".join(messages)
     except Exception as e:
         return f'Error: executing Python file: {e}'
-    
+
+schema_run_python_file = types.FunctionDeclaration(
+    name="run_python_file",
+    description="Runs a python file",
+    parameters=types.Schema(
+        type=types.Type.OBJECT,
+        properties={
+            "file_path": types.Schema(
+                type=types.Type.STRING,
+                description="The path to the file to execute"
+            ),
+            "args": types.Schema(
+                type=types.Type.ARRAY,
+                description="Optional arguments that can be passed to the bot",
+                items=types.Schema(
+                    type=types.Type.STRING,
+                    description="A single command line argument"
+                )
+            ),
+        },
+        required=["file_path"]
+    ),
+)
